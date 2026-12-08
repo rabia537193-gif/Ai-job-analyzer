@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Job Description Analyzer</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">JD</div>
+        <div>
+          <h1>AI Job Description Analyzer</h1>
+          <p class="subtitle">Recruiter-grade breakdown of skills, seniority, red flags, ATS keywords &amp; resume fit</p>
+        </div>
+      </div>
+      <div class="header-status" id="api-status-badge" title="Backend configuration status">
+        <span class="status-dot"></span>
+        <span id="api-status-text">Checking service...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-layout">
+    <!-- Left / Primary Column -->
+    <section class="primary-column">
+      <!-- Error Banner -->
+      <div id="error-banner" class="error-banner hidden" role="alert" aria-live="assertive">
+        <div class="error-content">
+          <strong class="error-title">Analysis Error</strong>
+          <p id="error-message"></p>
+        </div>
+        <button type="button" id="dismiss-error-btn" class="icon-btn" aria-label="Dismiss error">&times;</button>
+      </div>
+
+      <!-- Input Card -->
+      <section class="card input-card">
+        <div class="card-header-row">
+          <div>
+            <h2>Job Description Input</h2>
+            <p class="helper-text">Paste a job posting below or load a sample role to test the analyzer.</p>
+          </div>
+          <div class="sample-actions" id="sample-buttons" aria-label="Sample job descriptions">
+            <!-- Populated dynamically from /api/samples -->
+          </div>
+        </div>
+
+        <form id="analyze-form" novalidate>
+          <div class="form-group">
+            <div class="label-row">
+              <label for="jd-input">Job Description <span class="required-mark">*</span></label>
+              <span class="char-counter" id="jd-char-count">0 characters</span>
+            </div>
+            <textarea
+              id="jd-input"
+              name="job_description"
+              rows="10"
+              placeholder="Paste the full job description here (minimum 50 characters)..."
+              required
+            ></textarea>
+          </div>
+
+          <div class="optional-grid">
+            <div class="form-group">
+              <label for="target-role-input">Target Role <span class="optional-tag">(Optional)</span></label>
+              <input
+                type="text"
+                id="target-role-input"
+                name="target_role"
+                placeholder="e.g., Senior Backend Engineer"
+              />
+            </div>
+            <div class="form-group">
+              <label for="experience-level-input">Your Experience Level <span class="optional-tag">(Optional)</span></label>
+              <select id="experience-level-input" name="experience_level">
+                <option value="">Select level (optional)</option>
+                <option value="Entry / Junior (0-2 years)">Entry / Junior (0–2 years)</option>
+                <option value="Mid-Level (2-5 years)">Mid-Level (2–5 years)</option>
+                <option value="Senior (5-8 years)">Senior (5–8 years)</option>
+                <option value="Staff / Principal (8+ years)">Staff / Principal (8+ years)</option>
+                <option value="Engineering / Product Manager">Manager / Lead</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="label-row">
+              <label for="resume-input">Candidate Resume / Skills Summary <span class="optional-tag">(Optional — enables match score &amp; gap analysis)</span></label>
+              <button type="button" id="fill-sample-resume-btn" class="text-link-btn hidden">Fill matching sample resume</button>
+            </div>
+            <textarea
+              id="resume-input"
+              name="resume_text"
+              rows="5"
+              placeholder="Paste your resume summary, key projects, or skill list to receive a 0–100 match score, skill gaps, and tailoring tips..."
+            ></textarea>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="analyze-btn" class="btn btn-primary">
+              <span class="btn-spinner hidden" id="analyze-spinner" aria-hidden="true"></span>
+              <span id="analyze-btn-text">Analyze Job Description</span>
+            </button>
+            <button type="button" id="reset-btn" class="btn btn-secondary">Reset Form</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Loading Skeleton -->
+      <section id="loading-panel" class="card loading-panel hidden" aria-live="polite">
+        <div class="loading-row">
+          <span class="pulse-dot"></span>
+          <div>
+            <h3>Analyzing job description...</h3>
+            <p>Extracting skills, responsibilities, red flags, ATS keywords, and role fit.</p>
+          </div>
+        </div>
+        <div class="skeleton-grid">
+          <div class="skeleton-box"></div>
+          <div class="skeleton-box"></div>
+          <div class="skeleton-box"></div>
+          <div class="skeleton-box"></div>
+        </div>
+      </section>
+
+      <!-- Results Section -->
+      <section id="results-section" class="results-section hidden" aria-live="polite">
+        <div class="results-toolbar card">
+          <div class="results-meta">
+            <span class="meta-pill" id="result-model-pill">Model: —</span>
+            <span class="meta-pill" id="result-time-pill">Analyzed: —</span>
+          </div>
+          <div class="export-actions">
+            <button type="button" id="copy-summary-btn" class="btn btn-outline btn-sm">Copy Summary</button>
+            <button type="button" id="export-md-btn" class="btn btn-outline btn-sm">Export .md</button>
+            <button type="button" id="export-json-btn" class="btn btn-outline btn-sm">Export .json</button>
+          </div>
+        </div>
+
+        <!-- Card 1: Role Summary & Seniority -->
+        <article class="card result-card summary-card">
+          <div class="summary-header">
+            <div>
+              <span class="eyebrow">Role Overview</span>
+              <h2 id="res-role-title">—</h2>
+            </div>
+            <span class="seniority-badge" id="res-seniority">—</span>
+          </div>
+          <p id="res-role-summary" class="summary-text"></p>
+          <div class="employment-box">
+            <strong>Employment &amp; Logistics:</strong>
+            <span id="res-employment-details">—</span>
+          </div>
+        </article>
+
+        <!-- Optional Resume Match Card -->
+        <article id="match-card" class="card result-card match-card hidden">
+          <div class="match-header">
+            <div>
+              <span class="eyebrow">Candidate Fit Evaluation</span>
+              <h3>Resume Match &amp; Gap Analysis</h3>
+            </div>
+            <div class="score-badge" id="res-match-score-wrap">
+              <span class="score-value" id="res-match-score">0</span>
+              <span class="score-unit">/ 100</span>
+            </div>
+          </div>
+          <div class="score-bar-track" aria-hidden="true">
+            <div class="score-bar-fill" id="res-match-bar"></div>
+          </div>
+          <p id="res-match-verdict" class="summary-text"></p>
+
+          <div class="two-col-lists">
+            <div>
+              <h4 class="subhead-good">Matching Skills</h4>
+              <ul id="res-matching-skills" class="bullet-list"></ul>
+            </div>
+            <div>
+              <h4 class="subhead-warn">Skill Gaps</h4>
+              <ul id="res-skill-gaps" class="bullet-list"></ul>
+            </div>
+          </div>
+          <div class="tailoring-box">
+            <h4>Tailoring Recommendations</h4>
+            <ul id="res-tailoring-tips" class="bullet-list"></ul>
+          </div>
+        </article>
+
+        <!-- Two-Column Core Breakdown -->
+        <div class="results-grid">
+          <article class="card result-card">
+            <span class="eyebrow">Core Requirements</span>
+            <h3>Required Technical Skills</h3>
+            <div id="res-tech-skills" class="pill-list"></div>
+
+            <h3 class="mt-lg">Required Soft Skills</h3>
+            <div id="res-soft-skills" class="pill-list"></div>
+          </article>
+
+          <article class="card result-card">
+            <span class="eyebrow">Bonus Signals</span>
+            <h3>Nice-to-Have Qualifications</h3>
+            <ul id="res-nice-to-have" class="bullet-list"></ul>
+          </article>
+
+          <article class="card result-card">
+            <span class="eyebrow">Scope &amp; Execution</span>
+            <h3>Key Responsibilities &amp; Deliverables</h3>
+            <ul id="res-responsibilities" class="bullet-list"></ul>
+          </article>
+
+          <article class="card result-card">
+            <span class="eyebrow">Resume Optimization</span>
+            <h3>ATS Keyword Tips</h3>
+            <div id="res-ats-keywords" class="pill-list pill-list-accent"></div>
+          </article>
+        </div>
+
+        <!-- Red Flags & Vague Requirements -->
+        <article class="card result-card">
+          <span class="eyebrow">Recruiter Risk Check</span>
+          <h3>Potential Red Flags &amp; Vague Requirements</h3>
+          <div id="res-red-flags" class="red-flags-list"></div>
+        </article>
+      </section>
+    </section>
+
+    <!-- Right Column: Session Analysis History -->
+    <aside class="history-column">
+      <section class="card history-card">
+        <div class="history-header">
+          <div>
+            <h2>Session History</h2>
+            <p class="helper-text">Review or reload previous analyses from this session.</p>
+          </div>
+          <button type="button" id="clear-history-btn" class="btn btn-danger-ghost btn-sm" disabled>
+            Clear
+          </button>
+        </div>
+        <div id="history-list" class="history-list">
+          <p class="empty-state">No analyses yet in this session.</p>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="app-footer">
+    <div class="container">
+      <p>Powered by FastAPI &amp; Groq LLM API. Insights are strictly grounded in the text you provide.</p>
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
